@@ -35,6 +35,8 @@ pre code {
   min-width: 100%;
   white-space: pre;
   overflow-wrap: normal;
+  font-size: clamp(0.8rem, 1.2vw + 0.4rem, 1rem);
+  overflow-x: auto;
   word-break: normal;
 }
 
