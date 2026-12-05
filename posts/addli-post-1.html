@@ -19,7 +19,16 @@
                         inlineMath: [['$','$'], ['\\(','\\)']],
                         displayMath: [ ['$$','$$'], ["\\[","\\]"] ],
                     },
-                    "HTML-CSS": { fonts: ["TeX"] },
+                    "HTML-CSS": {
+                        fonts: ["TeX"],
+                        linebreaks: { automatic: true, width: "100% container" }
+                    },
+                    CommonHTML: {
+                        linebreaks: { automatic: true, width: "100% container" }
+                    },
+                    SVG: {
+                        linebreaks: { automatic: true, width: "100% container" }
+                    },
                     TeX: {
                         TagSide: "left",
                         Macros: {
