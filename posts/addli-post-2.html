@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html>
+    <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com">
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,400..700;1,14..32,400..700&display=swap" rel="stylesheet">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta charset="utf-8">
+        <link rel="stylesheet" href="/style.css">
+        
+            <script type="text/javascript" async
+                src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.7/MathJax.js?config=TeX-MML-AM_CHTML">
+            </script>
+            <script type="text/x-mathjax-config">
+                MathJax.Hub.Config({
+                    showProcessingMessages: false,
+                    jax: ["input/TeX", "output/HTML-CSS"],
+                    tex2jax: {
+                        inlineMath: [['$','$'], ['\\(','\\)']],
+                        displayMath: [ ['$$','$$'], ["\\[","\\]"] ],
+                    },
+                    "HTML-CSS": {
+                        fonts: ["TeX"],
+                        linebreaks: { automatic: true, width: "100% container" }
+                    },
+                    CommonHTML: {
+                        linebreaks: { automatic: true, width: "100% container" }
+                    },
+                    SVG: {
+                        linebreaks: { automatic: true, width: "100% container" }
+                    },
+                    TeX: {
+                        TagSide: "left",
+                        Macros: {
+                            RR: '\\mathbb{R}',
+                            NN: '\\mathbb{N}',
+                            abs: ["\\vert{#1}\\vert", 1],
+                        }
+                    }
+                });
+            </script>
+        
+        <title>Float Like a IEEE 754 Sting Like a Gradient&#58; Testing Addli's Accuracy</title>
+    </head>
+    <body>
+        <div class="container">
+            <header>
+                <nav>
+                    <div> <a href="/">Home</a> </div>
+                    <div>
+                        <a href="https://github.com/swarupdhar" target="_blank" rel="noopener noreferrer" aria-label="Github Profile">
+                            <svg viewBox="0 0 16 16" width="20" height="20" fill="currentColor" aria-hidden="true">
+                                <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"></path>
+                            </svg>
+                        </a>
+                        <a href="https://linkedin.com/in/swarupdhar" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn Profile">
+                            <svg class="social-icon" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+                                <path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z"></path>
+                            </svg>
+                        </a>
+                    </div>
+                </nav>
+            </header>
+
+            <main>
+                <h1>Float Like a IEEE 754 Sting Like a Gradient: Testing Addli's Accuracy</h1>
+<p>We need some way to check Addli's computations, especially the gradient
+computations for correctness and accuracy (definitely if that is the main point
+of the library). However that isn't really as straight forward as it may sound.
+We can't actually just check if the calculated tensor values and their gradients
+just equal known correct answers because of how cpu handles floating point
+arithmetic.</p>
+<h2>IEEE 754 Floating Point Standard</h2>
+<p>To get at the issue at hand, we should first talk about how floating point
+numbers are represented in the cpu. How do we represent fractional values using
+binary bits? First, let's look at different ways we can write fractional numbers
+in regular decimal. We write fractional parts using a decimal point and the
+numbers that come after the said decimal point we understand to have the place
+values of tenths, hundredths, thousandths and so on. So, really when we write
+<code>13.245</code> we understand it to be $$13.245 = 1 \times 10^1 + 3 \times 10^0 + 2
+\times 10^{-1} + 4 \times 10^{-2} + 5 \times 10^{-100}.$$ This can also be
+written using scientific notation: $$13.245 = 1.3245 \times 10^{1}.$$ And that
+is the key to how fractional numbers are represented in our computers. They are
+really represented using scientific notation written in base two.</p>
+<p>But how? The format and formal specifications are described in the IEEE 754
+standard. It defines the binary format used by pretty much all hardware these
+days for storing, operating with and rounding floating point numbers. We will
+look at how computers work with single precision (32 bit) floating point
+numbers.</p>
+<p>Just like in decimal, in binary we can place a decimal point with the
+understanding that bits to the right of the decimal represent values of $2^{-1},
+2^{-2}, 2^{-3}, \dots$. Combining it with scientific notation, we can write down
+something like $$1.101001_{2} \times 2^{3} = 1101.001_{2} = 13.125_{10}.$$ This
+now gives us a way to represent fractional numbers using a binary format.
+Specifically the IEEE 754 standard specifies the following format for 32 bit
+floating values:</p>
+<?xml version="1.0" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<p><svg version="1.1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 566.1379687155597 246" width="566.1379687155597" height="246"><!-- svg-source:excalidraw --><metadata><!-- payload-type:application/vnd.excalidraw+json --><!-- payload-version:2 --><!-- payload-start -->eyJ2ZXJzaW9uIjoiMSIsImVuY29kaW5nIjoiYnN0cmluZyIsImNvbXByZXNzZWQiOnRydWUsImVuY29kZWQiOiJ4nO1b21Lbylx1MDAxMn3PV1Der4n23C95g1x1MDAwMFx0xOYkcVxi5JzaRcmWMFxuQnIkXHUwMDExXHUwMDAzu/Lvp0c2lizJ8k1cdTAwMTBIRVRR9owuPTO91upujf99sbXVSm6Hbuv1Vsu96du+50T2qPXStP9wo9hcdTAwMGJcdTAwMDPoXCLp9zi8jvrpmVx1MDAxN0kyjF///Xd2hdVcdTAwMGavxle5vnvlXHUwMDA2SVxm5/1cdTAwMGa+b239m/6HXHUwMDFlzzHX7uB9e+/7WXtbXHUwMDA2Z1x1MDAwZT+6wyftd7fppelJ98ZEbj+xg4HvZl030I5cdTAwMDWefr+F71xc0On3keckXHUwMDE3po1m51xcuN7gXCKBRkWmbePbvt5C05Y4icJL903oh5F59l/YNX/Zk3t2/3JcdTAwMTCF14EzPSeJ7CBcdTAwMWXaXHUwMDExXGY1O+/c8/1ucpveXHUwMDFkplx1MDAwYqamVXjGycRGXFxon3dcdTAwMTU8dHBcdTAwMTG4cXy/XG5pazi0+15ixo9RNlxuY+HwwEln/p/Mpsi+clx1MDAwZszUXHUwMDA3174/bfZcdTAwMDLHNVx1MDAxM9qy0czTXHUwMDAyZ/K0+2XL1oROWn5mtruuuTHmjFx1MDAxMURcdNXTnsx3pJbF1qMwSP1ISFwiXHUwMDE04zybXGYv3lx1MDAwNf9J0rue237sZktgTNvL+VY2wuuhY48vwfAwxDFcdTAwMTZakcyWfuTm+5lcdTAwMTZcbmGc+Y3vXHUwMDA1l8Xp8cP+ZWbFi9ywXHUwMDBi7jx40z7Vx4Ob0cf4QJ9cdTAwMWaKo8Hbm91cdTAwMTXcmVx1MDAxNdyZld1ZVngzatab/zo/d/taP3NPJlx1MDAxYnsywYxiWFx1MDAwNFXlyVjweZ6MiZZKUpFDwFxurjy1L7N06l/k3efvt7fR3smnaLhcdTAwMTd+Olx1MDAxZXyN2qfTcc74mFx1MDAxZEXhqDXt+fmy+r73pyfuTTJ7o/FcdTAwMTO7N07HlkdnXHUwMDFm39n9k5M7mvjS7uZuO/k0XHUwMDFmf0hjRXOrWcKfJEoh1Vxm/qqtLeFvZrBj6CluKa4opVx1MDAxOCOFNKWzSNTY4iUsYmpcdTAwMTFzXHSVUlGFKVNlbFx1MDAxMv5ksEnWwCZ+IGx+qVx1MDAwNufM6fd6QjBVVDOEK1DI5mFQKbOcSK5cdTAwMDXBOm9cdTAwMTZcdTAwMWPruWpS8vbF3pw5p3FKmJycXHUwMDAyn4dB0vXuzHhcYsp5RezuZz0z9zZX7NtXnp967cy9t31vYKas1YdhulErP3OJXHUwMDA3odv0hCvPcfLa1Ieb2l7gRlx1MDAwN8uIXFxcdTAwMTh5XHUwMDAzL7D9z+Xx2NdJ+MmNx3Yn0bWbnyf33T1msJVDjW/3XFz/Q1x1MDAxOHvJeMXNcGtcdTAwMThgtN/tdP1w9GE/+tztuMPdw1x1MDAwZaVLKzAhoqDAmdNNUc8z4zJcdM74olx1MDAxOZjb3FHn589cXILp5lx1MDAxMoyEXHUwMDE2XHUwMDFhs1xcYJ9cdTAwMDM/JsXWqVx1MDAwNDNcZqrCJMuua0iCqcf5j23/rTNcbsjHXHUwMDAz+6y9e/T1/YNK8Fx1MDAwN3uohu+DXHUwMDBlfZuc7KD2TidQx3JcdTAwMTVcdIZcdTAwMTCYoNxMlCWYKs1FXHUwMDFljOtLcLW1S0gw4dxcdTAwMDJLXHUwMDA1xFtKwMpcdTAwMTWQqFFcdIlaWFx1MDAxMs6XiFx1MDAxMEO98o/8TmxaiMtV5FfBXHUwMDE0g1x1MDAwNPMq+cU5viwgUFOFJGe0+XSuzpdBgKGbyVx1MDAxNXy5JMAwwXDgJ6/DXHUwMDBipK6ow+VhPYJcdTAwMWNcdTAwMWa/2f3PZ7fvuEfJ9+9cdTAwMTf6VnB9crS0XHUwMDFjU5VBepJcdTAwMTBbXG5zQiFcZoMkS5WrPURTS+ePLECccoJcdTAwMTRcdTAwMTZcdTAwMTWaXHUwMDFi/5RcZtGcXHUwMDBiN0NcdTAwMTE9ck56vWcu3WzzOlx1MDAxMKw1lkJWKTfGZG72XGa5s2BcdTAwMGah3G3R6/c7wdmXb2SX7kftPX/0ij2ocr/q+q+ib/3wS1x1MDAxNFxmbG+wS4/e4M6Kys1cdTAwMTjL3KKs3EzJXHUwMDFjxW6k3NXWLqHcjFx1MDAxMItAXHUwMDFhTLSURDNNZkFcdTAwMGK5M+BccmBcdTAwMGJcdTAwMTZrkivFTUFLuMXheoZcdTAwMThnXHUwMDE44VxcKJJcdDnk2lx1MDAwMlx1MDAwYkhcdTAwMDM5MFx1MDAwMMNaNYza30LY2SrCriXh4D+8VJFN42c6V9mxXHUwMDAy7uWwXHUwMDFhfFx1MDAxZISu7excdTAwMWMjosRKzl4h7TDJ2Fx1MDAxY/DB/E9cdTAwMTVcdTAwMTFXKj1WlkCack6YXHUwMDAwyaG5efrVyr9AVcvKv2DUj1x1MDAxMFxicLu7e/vu7mrQxkNndJu87bfvPi1Vmcul2+mUXCJaUYqTIPsqx0BcdTAwMTkmn2Iq8IR0nq9EXHUwMDE4ZoKxrszFUal1ylx1MDAxN8LUxKTkjSv6XHUwMDA25fBF0ss0JFx1MDAxMkTWJM1cblx1MDAxMWCsTdioXHUwMDBiaN/qeUkl/TSYaPjueVJDNkk4nMc0M48q0krZ/EfgkfCk1z5cdTAwMWS6g73dXHUwMDFiN1xi9Ml7qVx1MDAwZfeXKi/Q2YJcdTAwMDLTrLKkLy1mSvqMcog0eFX+8IdIqohErEAkXGJcdIGp1lUlXHUwMDA1oktv2+6JhCDOXHUwMDE0ZUo1/l5tg6LeXHUwMDEyMbzkSmXOVyZcdTAwMTJCMSN5qKxKJHs3wzCAcVx1MDAxYTTGz5RN5ozhXHUwMDExKEW+XHUwMDFmnZ5+73NcdTAwMWPd3ey22Y5ml064VN4jMkdMKUXpSkohXHUwMDE2XHUwMDEzXHUwMDAyYjTOuNKK/aGUiU2LKEWtQCmcUVx1MDAwMFx1MDAxMqp8VU+xKrZOY1x1MDAxMyB5iYVia5Up6yhlg2rDMpTCYMQ1lMJcYs1J11x1MDAxYZTSsYPEi2P7OVPKnDE8XHUwMDAypdRcdTAwMDemhYWfTXc0Nlx1MDAwNUwkKMGacTzLMJyWd1x1MDAwNGFcdTAwMGLSOU2FVEZcdTAwMWUhSS7TSy5p/tX0sk6x5IHoRa9AL+ZcclxiM/NcXEEvuNya7WlDgikkm31cdLJEblwitMBr4X9cdTAwMTh6RXLLPm1lbpN+mX7+52Xl2XNd01x1MDAxY1x1MDAxNGeXl1x1MDAxOC9O7CjZgbXygkFrpuw82VF6sERVXHUwMDAxzr5cbp3Uu8Ion6ikXHUwMDFle+M6XHUwMDFmzGBnxlxug7I4yraajEdBSMnUrNztXHUwMDA2zmJD6/dM5Fxm9YLYc9ylLVVcdTAwMTLycVx1MDAwMsrHeG7Bx71cYlx1MDAxM15jdzrF24aBLlxcu1x1MDAwNFx1MDAxM1x1MDAxOFW+r0hVrt9cdTAwMGJHXHUwMDE17pNcdTAwMWHbdVx1MDAwN/dOPFx1MDAwYibzxIO4O3T7nu1XPLHYV8Ow9Vx1MDAxMXtcdTAwMWTDUlx1MDAwNImf0CZcXJBEUMxcdTAwMGJbvUg5hEOW0lx1MDAwNGJ4RFx1MDAwNYe8UFRyLLKeTlx1MDAxMPeEWHZ7lbxQQ2yjKK4qMFW03rMsZVx1MDAxOHq1aPxV86LETSlJ1qpcdTAwMDA1yrKv5runOYxjbs609XWXpph2U5qtfyXekJWoxsomSbWG/eqTizr2XHUwMDAzXHUwMDA3XHUwMDAxOSNcbkRcdTAwMTlBkJnbKTEmv/IuXHUwMDFiZGGzXHUwMDA3XHUwMDBi/lxi+JdAlTUxqi2afzH/J+CsoMKdXHUwMDE1qFBCXHUwMDAywIBcdTAwMGYr356TnC3Ffa9CXHUwMDEzXGJcdTAwMGXpWrX2TTJOzfKy+Fx1MDAwYrlwrreao+SnmzNjffnoqTBj/SvD34dcdTAwMTn5j8P9XtTl6Kh98K1HwrurXHUwMDEzgsrMWC7mUTG710hoVPWekVjIbPnnSlxuXHUwMDA2qd3TruU9oZ1cdKcrcFx1MDAxZoWJJZxU1vLUXFzmg1xiUDI581ahXHUwMDE56iNcdTAwMWNzNH/LP7Axxrk6zVx1MDAxYcU2Sp5zma1k/SNcdTAwMTTYXHUwMDBl449f9nrx0aVgXHUwMDE421x1MDAwN+jC336PyzA3zytuJ5hN91x1MDAwNC/v8Ce5vWdZhNP0XHUwMDBl/99cdTAwMDLWX5fdJnhfQSltXHUwMDEzlFx1MDAwMlx1MDAxMlx1MDAxN4ErNyHJ+T+xU1x1MDAxY8COUe66hsBOMGR1NWDHZlfpL49zci5qXHUwMDBlSrNcdTAwMGJcdTAwMTbFMUXdndOzkl7P9FxyQ/92kC7gXCKxPj5cZoK9s3h/MOqHx9FcdTAwMGZcdTAwMTZ03ojrZVCc/+VHimJVrotcdTAwMTNVsY2QNr3Z97dA8X83RrHGZnMnVSXApsiZ+zNcdTAwMWROIISiXHUwMDFhN52tQIKb/zF1XHUwMDE5xVx1MDAwNHRjld98P1x1MDAxMIozXHUwMDE3NccrKp46jF9MLGrZw2E3gUmdulx0+J7nXHUwMDE0YpZxW+JcdTAwMGWzmCRt6kCusVx1MDAxN9g9vzjBrVx1MDAxZp472qmEmTkmbjpZm861n3hd8Ja+iVx1MDAxOVKHNfalvmlw6E6afv5cdTAwMWZSxFa0In0=<!-- payload-end --></metadata><defs><style class="style-fonts">
+@font-face { font-family: "Excalifont"; src: url(data:font/woff2;base64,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); unicode-range: U+20-7e,U+a0-a3,U+a5-a6,U+a8-ab,U+ad-b1,U+b4,U+b6-b8,U+ba-ff,U+131,U+152-153,U+2bc,U+2c6,U+2da,U+2dc,U+304,U+308,U+2013-2014,U+2018-201a,U+201c-201e,U+2020,U+2022,U+2024-2026,U+2030,U+2039-203a,U+20ac,U+2122,U+2212; }</style></defs><g stroke-linecap="round" transform="translate(18.714766050036985 83.5) rotate(0 265.5 41)"><path d="M20.5 0 C168.19 -2.95, 316.14 -4.27, 510.5 0 M20.5 0 C140.18 -1.53, 258.7 -2.63, 510.5 0 M510.5 0 C525.26 3.89, 531.68 6.77, 531 20.5 M510.5 0 C521.89 -1.12, 535.32 6.91, 531 20.5 M531 20.5 C529.6 30.69, 532.54 46.55, 531 61.5 M531 20.5 C532.07 36.37, 530.94 53.42, 531 61.5 M531 61.5 C529.12 73.32, 527.96 80.42, 510.5 82 M531 61.5 C526.76 79.65, 523.25 77.74, 510.5 82 M510.5 82 C330.95 83.45, 147.48 86.09, 20.5 82 M510.5 82 C333.75 82.86, 157.38 82.35, 20.5 82 M20.5 82 C7.46 82.05, -0.73 73.49, 0 61.5 M20.5 82 C5.66 83.62, 0.05 75.11, 0 61.5 M0 61.5 C0.02 51.5, 2.82 34.58, 0 20.5 M0 61.5 C-1.33 51.01, 2.13 41.58, 0 20.5 M0 20.5 C-2.26 5.59, 4.61 1.47, 20.5 0 M0 20.5 C-3.62 8.46, 11.31 -4.29, 20.5 0" stroke="#1e1e1e" stroke-width="1" fill="none"></path></g><g stroke-linecap="round" transform="translate(21.714766050036985 84.5) rotate(0 28.5 40)"><path d="M14.25 0 C21.67 -4.85, 34.53 -5.01, 42.75 0 C57.71 -0.7, 61.9 3.27, 57 14.25 C63.08 25.38, 55.83 46.54, 57 65.75 C61.88 76, 49.34 75.86, 42.75 80 C29.57 84.3, 23.18 76.53, 14.25 80 C7.02 83.19, -4.5 76.05, 0 65.75 C-5.76 51.13, -0.08 40.82, 0 14.25 C-3.16 9.05, 6.6 -5.53, 14.25 0" stroke="none" stroke-width="0" fill="#ffec99"></path><path d="M14.25 0 C25.65 3.3, 37.3 2.37, 42.75 0 M14.25 0 C25.02 1.88, 31.1 -0.96, 42.75 0 M42.75 0 C48.37 -1.01, 60.9 1.07, 57 14.25 M42.75 0 C55.3 -4.32, 56.16 4.83, 57 14.25 M57 14.25 C57.33 32.87, 57.54 51.91, 57 65.75 M57 14.25 C57.2 26.37, 54.95 37.29, 57 65.75 M57 65.75 C53.88 74.95, 51.72 77.65, 42.75 80 M57 65.75 C59.17 75.27, 48.54 77.27, 42.75 80 M42.75 80 C34.2 83.26, 26.89 83.21, 14.25 80 M42.75 80 C32.03 79.75, 26.11 78.39, 14.25 80 M14.25 80 C7.76 77.05, 0.44 76.16, 0 65.75 M14.25 80 C1.23 78.86, -3.33 79.35, 0 65.75 M0 65.75 C0.41 52.46, 2.86 34.78, 0 14.25 M0 65.75 C-0.89 49.37, -1.34 33.62, 0 14.25 M0 14.25 C-0.9 5.55, 3.77 1.03, 14.25 0 M0 14.25 C-1.07 4.69, 2.35 3.5, 14.25 0" stroke="#1e1e1e" stroke-width="1" fill="none"></path></g><g transform="translate(43.57309916084631 112) rotate(0 6.641666889190674 12.5)"><text x="6.641666889190674" y="17.619999999999997" font-family="Excalifont, Xiaolai, sans-serif, Segoe UI Emoji" font-size="20px" fill="#1e1e1e" text-anchor="middle" style="white-space: pre;" direction="ltr" dominant-baseline="alphabetic">0</text></g><g stroke-linecap="round" transform="translate(83.71476605003699 81.5) rotate(0 77.5 41.5)"><path d="M20.75 0 C46.52 3.52, 73.33 -6.92, 134.25 0 C145.17 1, 153.64 1.63, 155 20.75 C154.71 34.53, 152.61 44.55, 155 62.25 C158.12 74.87, 152.9 79.17, 134.25 83 C108.77 86.1, 82.14 80.43, 20.75 83 C6.53 83.99, 2.03 70.83, 0 62.25 C-2.02 54.91, -3.8 42.99, 0 20.75 C-0.4 1.35, 9.37 3.99, 20.75 0" stroke="none" stroke-width="0" fill="#a5d8ff"></path><path d="M20.75 0 C50.92 1.58, 85.19 -2.16, 134.25 0 M20.75 0 C60.2 1.47, 99.83 1.73, 134.25 0 M134.25 0 C146.07 0.25, 156.93 4.77, 155 20.75 M134.25 0 C148.54 3.98, 154.38 8.34, 155 20.75 M155 20.75 C153.22 37.31, 154.69 48.89, 155 62.25 M155 20.75 C155.05 34.99, 155.86 45.32, 155 62.25 M155 62.25 C157.14 73.07, 150.45 82.45, 134.25 83 M155 62.25 C152.14 78.77, 143.98 79.23, 134.25 83 M134.25 83 C107.16 83.61, 84.86 85.3, 20.75 83 M134.25 83 C98.33 81.64, 60.18 84.26, 20.75 83 M20.75 83 C6.51 79.57, 2.58 73.34, 0 62.25 M20.75 83 C5.36 84.85, -0.82 73.46, 0 62.25 M0 62.25 C2.26 46.9, 0.29 39.93, 0 20.75 M0 62.25 C-2.72 47.51, 0.82 30.01, 0 20.75 M0 20.75 C-2.48 10.11, 5.08 -0.74, 20.75 0 M0 20.75 C-1.8 2.76, 7.29 -2.45, 20.75 0" stroke="#1e1e1e" stroke-width="1" fill="none"></path></g><g transform="translate(112.8314309365116 110.5) rotate(0 48.38333511352539 12.5)"><text x="48.38333511352539" y="17.619999999999997" font-family="Excalifont, Xiaolai, sans-serif, Segoe UI Emoji" font-size="20px" fill="#1e1e1e" text-anchor="middle" style="white-space: pre;" direction="ltr" dominant-baseline="alphabetic">10000010</text></g><g stroke-linecap="round" transform="translate(245.71476605003699 85.31523096129831) rotate(0 147 38.18476903870163)"><path d="M19.09 0 C86.77 0.72, 154.2 -7.18, 274.91 0 C282.93 -1, 297.83 6.18, 294 19.09 C296.37 28.66, 292.17 32.68, 294 57.28 C298.17 65.22, 291.5 76.01, 274.91 76.37 C214.32 77.55, 150.01 76.36, 19.09 76.37 C5.55 81.64, 1.19 65.19, 0 57.28 C1.32 51.32, 1.85 34.96, 0 19.09 C-1.38 9.64, 11.7 4.1, 19.09 0" stroke="none" stroke-width="0" fill="#b2f2bb"></path><path d="M19.09 0 C95.8 3.11, 173.85 2.69, 274.91 0 M19.09 0 C76.61 -4.11, 132.82 -2.82, 274.91 0 M274.91 0 C284.43 -2.1, 291.26 6.74, 294 19.09 M274.91 0 C287.16 -2.06, 298.2 5.93, 294 19.09 M294 19.09 C293.92 32.36, 292.93 42.6, 294 57.28 M294 19.09 C294.03 32.88, 294.77 48.92, 294 57.28 M294 57.28 C297.6 72.02, 286.19 80.28, 274.91 76.37 M294 57.28 C297.86 71.3, 285.44 79.83, 274.91 76.37 M274.91 76.37 C218.23 70.88, 154.3 72.56, 19.09 76.37 M274.91 76.37 C218.81 77.98, 163.67 79.62, 19.09 76.37 M19.09 76.37 C4.94 73.57, 1.58 72.7, 0 57.28 M19.09 76.37 C9.8 80.2, 1.37 67.12, 0 57.28 M0 57.28 C2.05 45.31, 1.02 26.19, 0 19.09 M0 57.28 C2.45 42.11, 1.07 28.48, 0 19.09 M0 19.09 C0.32 4.4, 6.32 3.08, 19.09 0 M0 19.09 C-1.73 8.22, 4.93 -3.57, 19.09 0" stroke="#1e1e1e" stroke-width="1" fill="none"></path></g><g transform="translate(279.9480958229862 111.86915297092287) rotate(0 112.76667022705078 11.630847029077074)"><text x="112.76667022705078" y="16.39484197218708" font-family="Excalifont, Xiaolai, sans-serif, Segoe UI Emoji" font-size="18.609355246523357px" fill="#1e1e1e" text-anchor="middle" style="white-space: pre;" direction="ltr" dominant-baseline="alphabetic">10100111110101110000101</text></g><g transform="translate(12.714766050036985 24) rotate(0 36.99166488647461 12.5)"><text x="0" y="17.619999999999997" font-family="Excalifont, Xiaolai, sans-serif, Segoe UI Emoji" font-size="20px" fill="#1e1e1e" text-anchor="start" style="white-space: pre;" direction="ltr" dominant-baseline="alphabetic">Sign bit</text></g><g transform="translate(93.71476605003699 15) rotate(0 68.71666717529297 12.5)"><text x="0" y="17.619999999999997" font-family="Excalifont, Xiaolai, sans-serif, Segoe UI Emoji" font-size="20px" fill="#1e1e1e" text-anchor="start" style="white-space: pre;" direction="ltr" dominant-baseline="alphabetic">Exponent bits</text></g><g transform="translate(326.714766050037 10) rotate(0 66.23332977294922 12.5)"><text x="0" y="17.619999999999997" font-family="Excalifont, Xiaolai, sans-serif, Segoe UI Emoji" font-size="20px" fill="#1e1e1e" text-anchor="start" style="white-space: pre;" direction="ltr" dominant-baseline="alphabetic">Mantissa bits</text></g><g stroke-linecap="round"><g transform="translate(49.71382926948888 54.5) rotate(0 -0.24711525046527072 15.452948742546141)"><path d="M-1.96 -0.26 C0.43 9.19, -0.36 18.04, 1.47 30.04 M-0.08 -0.99 C0.18 9.7, 1.18 20.06, 0.09 31.89" stroke="#1e1e1e" stroke-width="2" fill="none"></path></g><g transform="translate(49.71382926948888 54.5) rotate(0 -0.24711525046527072 15.452948742546141)"><path d="M-7.64 17.48 C-4.2 22.13, -3.32 26.29, 0.45 31.15 M-6.18 16.91 C-4.21 22.01, -1.68 26.87, -0.62 32.58" stroke="#1e1e1e" stroke-width="2" fill="none"></path></g><g transform="translate(49.71382926948888 54.5) rotate(0 -0.24711525046527072 15.452948742546141)"><path d="M6.1 18.14 C5.77 22.53, 2.86 26.5, 0.45 31.15 M7.56 17.57 C5.09 22.5, 3.19 27.14, -0.62 32.58" stroke="#1e1e1e" stroke-width="2" fill="none"></path></g></g><mask></mask><g stroke-linecap="round"><g transform="translate(162.28416432266852 45.5) rotate(0 0.177637252031559 15.22151483176276)"><path d="M0.8 -0.28 C-0.83 9.61, 0.63 19.83, 1.08 28.74 M0.31 0.65 C-0.44 9.45, 0.49 17.61, -0.73 30.72" stroke="#1e1e1e" stroke-width="2" fill="none"></path></g><g transform="translate(162.28416432266852 45.5) rotate(0 0.177637252031559 15.22151483176276)"><path d="M-6.11 16.48 C-5.21 21.04, -1.95 25.88, 0.78 29.38 M-6.49 17.19 C-5.21 21.35, -2.65 25, -0.6 30.89" stroke="#1e1e1e" stroke-width="2" fill="none"></path></g><g transform="translate(162.28416432266852 45.5) rotate(0 0.177637252031559 15.22151483176276)"><path d="M7.47 17.27 C4.03 21.63, 2.93 26.22, 0.78 29.38 M7.1 17.98 C4.59 21.88, 3.37 25.3, -0.6 30.89" stroke="#1e1e1e" stroke-width="2" fill="none"></path></g></g><mask></mask><g stroke-linecap="round"><g transform="translate(392.9376027506717 40.5) rotate(0 0.2682445206689863 20.537397423929406)"><path d="M-0.34 1.94 C-1.04 6.26, 0.35 15.97, 1.07 40.9 M0.59 0.17 C0.77 10.22, -0.84 21.72, 0.81 39.65" stroke="#1e1e1e" stroke-width="2" fill="none"></path></g><g transform="translate(392.9376027506717 40.5) rotate(0 0.2682445206689863 20.537397423929406)"><path d="M-8.29 23.97 C-7.17 23.91, -3.99 29.17, 2.02 41.21 M-7.37 22.23 C-4.94 26.51, -4.16 32.23, 1.77 39.99" stroke="#1e1e1e" stroke-width="2" fill="none"></path></g><g transform="translate(392.9376027506717 40.5) rotate(0 0.2682445206689863 20.537397423929406)"><path d="M7.41 23.17 C5.34 23.32, 5.33 28.74, 2.02 41.21 M8.32 21.43 C6.6 25.96, 3.22 31.9, 1.77 39.99" stroke="#1e1e1e" stroke-width="2" fill="none"></path></g></g><mask></mask><g transform="translate(225.71476605003699 211) rotate(0 36.04166793823242 12.5)"><text x="0" y="17.619999999999997" font-family="Excalifont, Xiaolai, sans-serif, Segoe UI Emoji" font-size="20px" fill="#1e1e1e" text-anchor="start" style="white-space: pre;" direction="ltr" dominant-baseline="alphabetic">32 bits</text></g><g stroke-linecap="round"><g transform="translate(10.714766050036985 171.5) rotate(0 121.07427665353754 17.357835913952442)"><path d="M0.49 0.91 C40.9 6.41, 202.38 27.51, 242.86 32.89 M-0.71 0.35 C39.49 6.04, 201.25 28.65, 241.84 34.37" stroke="#1e1e1e" stroke-width="2" fill="none"></path></g></g><mask></mask><g stroke-linecap="round"><g transform="translate(269.714766050037 204.5) rotate(0 142.93179133296945 -17.670566232064743)"><path d="M0.59 -1.03 C48.46 -6.91, 238.87 -30.42, 286.42 -36.38 M-0.56 1.04 C47.26 -4.57, 238.08 -28.88, 285.7 -35.05" stroke="#1e1e1e" stroke-width="2" fill="none"></path></g></g><mask></mask></svg></p>
+<p>In the diagram above we have the three main parts:</p>
+<ul>
+<li><strong>Sign bit:</strong> the leftmost bit tells us whether our number is positive (0) or
+negtive (1) quite literally how we would write a negative sign at the
+beginning of a number in decimal.</li>
+<li><strong>Exponent bits:</strong> Then we have 8 bits to represent the exponent (the
+$2^{exponent}$ part) from our scientific notation. If you are paying attention
+then you would notice that in the diagram the 8 exponent bits represent the
+value 130 but for the example above we should have an exponent of 3. However,
+this is correct since IEEE format actually subtracts a bias of 127 from the
+exponent (so we have $130 - 127 = 3$) in order to allow for both positive and
+negative exponents.</li>
+<li><strong>Mantissa bits:</strong> The remaining 23 bits are used to write the mantissa (the
+$1.101001_{2}$ part). Again, the binary bits don't seem to line up with what I
+have written. It's because in IEEE 754 we always assume that there is an
+implicit $1$ before the decimal point and so we don't store it. We only store
+the part that comes after the decimal point.</li>
+</ul>
+<p>One way to read the diagram is via the formula: $$(-1)^{\mathrm{sign\ bit}}
+1.{\mathrm{mantissa\ bits}} \times 2^{\mathrm{exponent\ bits} - 127}.$$</p>
+<h2>Conundrums</h2>
+<p>We are trying to represent numbers using finite number of bits of precision. So,
+we are bound to run into issues. For example, if we were to convert the binary
+bits from the diagram above using the formula and write the value we get in
+decimal, you would calculate that we wrote down the number
+<code>13.24499988555908203125</code> which is clearly not what we started out with:
+<code>13.245</code>. We are discretizing the number line and so not all values are going to
+be representable. So, already we run into the issue of not even being able to
+store numbers accurately. This means we are bound to also have rounding issues
+when it comes to arithmetic operations. Then, you realize that unlike the nice
+world of mathematics, floating point arithmetic isn't even associative: so if
+you carry out a set of arithmetic operations, you can get different values
+depending on the order in which you performed those operations (we do have
+commutativity and even that can have some issues if <code>NaN</code> values are involved
+but commutativity holds pretty much everywhere else). All this should raise the
+question of how do you even compare two floating point values or a list of
+floating point values and how can we judge the accuracy of our computations.</p>
+<h2>Unit of Least Precision (ULP)</h2>
+<p>One way to think of what the tolerance of accuracy for storing a given number is
+with the idea of <em>Unit of Lease Precision</em> (sometimes also referred to as <em>Unit
+in Last Place</em>). This is the error associated with storing a floating point
+number defined by the spacing between two consecutive floating point numbers.
+So, this is the distance between two consecutive numbers we are physically able
+to represent in our floating point representation.</p>
+<p>So, if we look at the binary representation of the number <code>1.0</code> in 32-bit
+floating point representation we would have the bits
+<code>00111111100000000000000000000000</code>. Thus, the next possible value we can
+physically store is <code>00111111100000000000000000000001</code> where we flipped that
+last bit to a <code>1</code>. This gives us the value $1 + 2^{-23} \approx 1.000000119$.
+This value is also often referred to as the machine epsilon ($\epsilon$) value.
+Although this is technically <strong>not</strong> the smallest possible number we can
+represent (since ULP scales with the magnitude of the number and also
+<a href="https://en.wikipedia.org/wiki/Subnormal_number">subnormal</a> numbers exist) this
+means that if we were to add any value smaller than $2^{-23}$ to the number $1$
+our resulting value would round back down to $1$. So, when we are testing for
+accuracy of our calculations, this gives us a way to quantify what the tolerance
+should be and gives us a way to measure how many number of significant decimal
+digits our calculations are accurate to.</p>
+<p>Even then things can get very complicated with floating point arithmetic since
+negative and positive numbers in a chain of operations can result in unexpected
+behavior (partly due to the fact that ULP grows with the magnitude of the
+number: for example at $2^{24}$ the gap between adjacent numbers is $2$ and so
+at that scale we cannot represent odd numbers) since, again, FLOATING POINT
+OPERATIONS ARE NOT ASSOCIATIVE 😵‍💫.</p>
+<h2>Bounding Error Estimates and Identifying Tolerance Levels</h2>
+<h3>Backward Error Analysis</h3>
+<p>The cpu follows IEEE 754 standard for rounding after performing operations and a
+single arithmetic operation (addition, subtraction, multiplication or division)
+is guaranteed to be within $\frac{1}{2}\mathrm{ULP}$. So, for $N$ operations, we
+can accumulate up to $\frac{1}{2} N \times \mathrm{ULP}$ rounding errors
+assuming all the errors and signs align. In general, performing an operation
+gets us $$\operatorname{fl}(a \star b) = (a \star b) (1 + \delta)$$ where
+$\operatorname{fl}$ represents the floating point rounding operation, $\star \in
+\lbrace +, -, \times, \div \rbrace$ and $\abs{\delta} &lt; \mathrm{ULP}$. So, for a
+sequence of floats $(x_i)_{i = 0}^{N}$ accumulated in $N$ operations, we get
+$$\widetilde{Y}_0 = x_0, \qquad \widetilde{Y}_k =
+\operatorname{fl}(\widetilde{Y}_{k-1} \star x_k) = (\widetilde{Y}_{k-1} \star
+x_k) (1 + \delta).$$ But we can also represent the final value
+$\widetilde{Y}_{N}$ as the exact result of $N$ operations on slightly perturbed
+inputs $\tilde{x}_{k}$: $$\widetilde{Y}_k = \widetilde{Y}_{k-1} \star
+\tilde{x}_{k}.$$ We are moving the error in the output of the operation to a
+perturbation of the input. So our final output is then $\widetilde{Y}_{N} =
+\tilde{x}_{N} \star \dots \star \tilde{x}_0$ where each $\tilde{x}_{i} =
+x_i(1 + \theta_i)$ for some tiny nudge $\theta_i$. Unrolling these recurrence
+relations, we get that $1 + \theta_i = (1 + \delta)^{N - i}$ since each input
+contributes an error starting from when it enters the calculation at step $k$
+onwards.</p>
+<p>We can make some assumptions and get some naive bounds for these errors. Suppose
+the <code>ULP</code> roundoff error is given by a constant $U$ with $m U &lt; 1, m \in \NN$.
+Then, we have that $(1 + \delta)^{m} = \prod_{k=1}^{m}(1 + \delta) =
+\frac{mU}{1 - mU}$. So, we get that $\abs{\theta_i} \approx O(NU)$.</p>
+<h3>Forward Error</h3>
+<p>So, with these assumptions, we can try to see how much the final output can vary
+relatively. If $Y_{N}$ is the exact correct value, then we would have
+$$\frac{\abs{Y_N - \widetilde{Y}_N}}{\abs{Y_N}} \lesssim \gamma_N \kappa$$
+where $\kappa$ is the <a href="https://en.wikipedia.org/wiki/Condition_number">condition
+number</a> for that particular
+computation and $\gamma_N$ is the backward error. This is standard in numerical
+analysis literature. We can be more precise and bound these more exactly but for
+us this will get us to the right ballpark. What is important is that we
+correctly identify how many operations an input value is part of to account for
+the number of roundings it contributes to.</p>
+<h2>Actually Testing Addli's Outputs</h2>
+<p>I use <code>PyTorch</code> as a reference implementation and compare Addli's forward and
+backward computations against <code>PyTorch</code>. As the above suggests, it isn't enought
+to just check whether the two programs produce the exact output (in fact for two
+independent programs we will most likely not get the exact outputs). So, rather
+we check Addli's computations against <code>PyTorch</code> to be within a certain tolerance
+level. The general worst case tolerance is set to $N \times \epsilon \times
+M$ where $N$ is the maximum number of operations any single input number is a
+part of, $\epsilon$ is the machine epsilon from before since I am assuming my
+input tensors have values of $O(1)$ and $M$ is the magnitude of the calculation
+(which can be thought of as the same calculations but done in absolute values
+giving us an elementwise conditioning).</p>
+<p>So far we have tests for</p>
+<ul>
+<li>Addition: PASSED</li>
+<li>Subtraction: PASSED</li>
+<li>Elementwise multiplication: PASSED</li>
+<li>Matrix multiplication: PASSED</li>
+</ul>
+<p>and we continue to build in tests for the other operations as well. I will build
+up a testing suite before moving on to implementing more operations.</p>
+<h2>Future</h2>
+<ul>
+<li>Do a more complete an in depth perturbation analysis. There's lots of
+literature on this already that would be cool to read up on: Wilkinson, Rice,
+Stummel.</li>
+<li>Would be cool to add in <a href="https://en.wikipedia.org/wiki/Kahan_summation_algorithm">Kahan summation
+algorithm</a> to
+compensate for lost lower order bits for better accuracy</li>
+<li>Good thing to keep in mind if/when we write our own <code>expf</code>, <code>cosf</code> or <code>sinf</code>
+functions</li>
+</ul>
+
+            </main>
+
+            <footer>
+            </footer>
+        </div>
+    </body>
+</html>
