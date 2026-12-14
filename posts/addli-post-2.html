@@ -40,7 +40,7 @@
                 });
             </script>
         
-        <title>Float Like a IEEE 754 Sting Like a Gradient&#58; Testing Addli's Accuracy</title>
+        <title>Float Like an IEEE 754 Sting Like a Gradient&#58; Testing Addli's Accuracy</title>
     </head>
     <body>
         <div class="container">
@@ -63,7 +63,7 @@
             </header>
 
             <main>
-                <h1>Float Like a IEEE 754 Sting Like a Gradient: Testing Addli's Accuracy</h1>
+                <h1>Float Like an IEEE 754 Sting Like a Gradient: Testing Addli's Accuracy</h1>
 <p>We need some way to check Addli's computations, especially the gradient
 computations for correctness and accuracy (definitely if that is the main point
 of the library). However that isn't really as straight forward as it may sound.
@@ -78,7 +78,7 @@ in regular decimal. We write fractional parts using a decimal point and the
 numbers that come after the said decimal point we understand to have the place
 values of tenths, hundredths, thousandths and so on. So, really when we write
 <code>13.245</code> we understand it to be $$13.245 = 1 \times 10^1 + 3 \times 10^0 + 2
-\times 10^{-1} + 4 \times 10^{-2} + 5 \times 10^{-100}.$$ This can also be
+\times 10^{-1} + 4 \times 10^{-2} + 5 \times 10^{-3}.$$ This can also be
 written using scientific notation: $$13.245 = 1.3245 \times 10^{1}.$$ And that
 is the key to how fractional numbers are represented in our computers. They are
 really represented using scientific notation written in base two.</p>
@@ -137,7 +137,7 @@ question of how do you even compare two floating point values or a list of
 floating point values and how can we judge the accuracy of our computations.</p>
 <h2>Unit of Least Precision (ULP)</h2>
 <p>One way to think of what the tolerance of accuracy for storing a given number is
-with the idea of <em>Unit of Lease Precision</em> (sometimes also referred to as <em>Unit
+with the idea of <em>Unit of Least Precision</em> (sometimes also referred to as <em>Unit
 in Last Place</em>). This is the error associated with storing a floating point
 number defined by the spacing between two consecutive floating point numbers.
 So, this is the distance between two consecutive numbers we are physically able
@@ -147,15 +147,16 @@ floating point representation we would have the bits
 <code>00111111100000000000000000000000</code>. Thus, the next possible value we can
 physically store is <code>00111111100000000000000000000001</code> where we flipped that
 last bit to a <code>1</code>. This gives us the value $1 + 2^{-23} \approx 1.000000119$.
-This value is also often referred to as the machine epsilon ($\epsilon$) value.
-Although this is technically <strong>not</strong> the smallest possible number we can
-represent (since ULP scales with the magnitude of the number and also
+For 32 bit floating point values, this gap of $2^{-23}$ is also often referred
+to as the machine epsilon ($\epsilon$) value. Although this is technically
+<strong>not</strong> the smallest possible number we can represent (since ULP scales with
+the magnitude of the number and also
 <a href="https://en.wikipedia.org/wiki/Subnormal_number">subnormal</a> numbers exist) this
 means that if we were to add any value smaller than $2^{-23}$ to the number $1$
 our resulting value would round back down to $1$. So, when we are testing for
-accuracy of our calculations, this gives us a way to quantify what the tolerance
-should be and gives us a way to measure how many number of significant decimal
-digits our calculations are accurate to.</p>
+accuracy of our calculations, this gives us a way to quantify what the
+tolerance should be and gives us a way to measure how many number of
+significant decimal digits our calculations are accurate to.</p>
 <p>Even then things can get very complicated with floating point arithmetic since
 negative and positive numbers in a chain of operations can result in unexpected
 behavior (partly due to the fact that ULP grows with the magnitude of the
@@ -164,66 +165,75 @@ at that scale we cannot represent odd numbers) since, again, FLOATING POINT
 OPERATIONS ARE NOT ASSOCIATIVE 😵‍💫.</p>
 <h2>Bounding Error Estimates and Identifying Tolerance Levels</h2>
 <h3>Backward Error Analysis</h3>
-<p>The cpu follows IEEE 754 standard for rounding after performing operations and a
-single arithmetic operation (addition, subtraction, multiplication or division)
-is guaranteed to be within $\frac{1}{2}\mathrm{ULP}$. So, for $N$ operations, we
-can accumulate up to $\frac{1}{2} N \times \mathrm{ULP}$ rounding errors
-assuming all the errors and signs align. In general, performing an operation
-gets us $$\operatorname{fl}(a \star b) = (a \star b) (1 + \delta)$$ where
-$\operatorname{fl}$ represents the floating point rounding operation, $\star \in
-\lbrace +, -, \times, \div \rbrace$ and $\abs{\delta} &lt; \mathrm{ULP}$. So, for a
-sequence of floats $(x_i)_{i = 0}^{N}$ accumulated in $N$ operations, we get
-$$\widetilde{Y}_0 = x_0, \qquad \widetilde{Y}_k =
-\operatorname{fl}(\widetilde{Y}_{k-1} \star x_k) = (\widetilde{Y}_{k-1} \star
-x_k) (1 + \delta).$$ But we can also represent the final value
-$\widetilde{Y}_{N}$ as the exact result of $N$ operations on slightly perturbed
-inputs $\tilde{x}_{k}$: $$\widetilde{Y}_k = \widetilde{Y}_{k-1} \star
-\tilde{x}_{k}.$$ We are moving the error in the output of the operation to a
-perturbation of the input. So our final output is then $\widetilde{Y}_{N} =
-\tilde{x}_{N} \star \dots \star \tilde{x}_0$ where each $\tilde{x}_{i} =
-x_i(1 + \theta_i)$ for some tiny nudge $\theta_i$. Unrolling these recurrence
-relations, we get that $1 + \theta_i = (1 + \delta)^{N - i}$ since each input
-contributes an error starting from when it enters the calculation at step $k$
-onwards.</p>
-<p>We can make some assumptions and get some naive bounds for these errors. Suppose
-the <code>ULP</code> roundoff error is given by a constant $U$ with $m U &lt; 1, m \in \NN$.
-Then, we have that $(1 + \delta)^{m} = \prod_{k=1}^{m}(1 + \delta) =
-\frac{mU}{1 - mU}$. So, we get that $\abs{\theta_i} \approx O(NU)$.</p>
+<p>The cpu follows IEEE 754 standard for rounding after performing operations and
+a single arithmetic operation (addition, subtraction, multiplication or
+division) is guaranteed to be within $\frac{1}{2}\mathrm{ULP}$. So, for $N$
+operations, we can accumulate up to $\frac{1}{2} N \times \mathrm{ULP}$
+rounding errors assuming all the errors and signs align. In general, performing
+an operation gets us $$\operatorname{fl}(a \star b) = (a \star b) (1 +
+\delta)$$ where $\operatorname{fl}$ represents the floating point rounding
+operation, $\star \in \lbrace +, -, \times, \div \rbrace$ and $\abs{\delta} &lt;
+\frac{1}{2} \mathrm{ULP}$. So, for a sequence of floats $(x_i)_{i = 0}^{N}$
+accumulated in $N$ operations, we get $$\widetilde{Y}_0 = x_0, \qquad
+\widetilde{Y}_k = \operatorname{fl}(\widetilde{Y}_{k-1} \star x_k) =
+(\widetilde{Y}_{k-1} \star x_k) (1 + \delta).$$ But we can also represent the
+final value $\widetilde{Y}_{N}$ as the exact result of $N$ operations on
+slightly perturbed inputs $\tilde{x}_{k}$: $$\widetilde{Y}_k =
+\widetilde{Y}_{k-1} \star \tilde{x}_{k}.$$ We are moving the error in the
+output of the operation to a perturbation of the input. So our final output is
+then $\widetilde{Y}_{N} = \tilde{x}_{N} \star \dots \star \tilde{x}_0$ where
+each $\tilde{x}_{i} = x_i(1 + \theta_i)$ for some tiny nudge $\theta_i$.
+Unrolling these recurrence relations, we get that $1 + \theta_i = (1 +
+\delta_k)^{N - i}$ since each input contributes an error starting from when it
+enters the calculation at step $k$ onwards.</p>
+<p>We can make some assumptions and get some naive bounds for these errors.
+Suppose the <code>ULP</code> roundoff error is given by a constant $U$ with $m U &lt; 1, m
+\in \NN$. Then, we have that $(1 + \delta_k)^{m} = 1 + \theta_m$, where
+$\abs{\theta_m} = \frac{mU}{1 - mU}$. So, we get that $\abs{\theta_i} \approx
+O(NU)$.</p>
 <h3>Forward Error</h3>
-<p>So, with these assumptions, we can try to see how much the final output can vary
-relatively. If $Y_{N}$ is the exact correct value, then we would have
+<p>So, with these assumptions, we can try to see how much the final output can
+vary relatively. If $Y_{N}$ is the exact correct value, then we would have
 $$\frac{\abs{Y_N - \widetilde{Y}_N}}{\abs{Y_N}} \lesssim \gamma_N \kappa$$
 where $\kappa$ is the <a href="https://en.wikipedia.org/wiki/Condition_number">condition
 number</a> for that particular
-computation and $\gamma_N$ is the backward error. This is standard in numerical
-analysis literature. We can be more precise and bound these more exactly but for
-us this will get us to the right ballpark. What is important is that we
-correctly identify how many operations an input value is part of to account for
-the number of roundings it contributes to.</p>
+computation and $\gamma_N$ is the bound on the backward error. For a summation
+$$\kappa = \frac{\sum\abs{x_k}}{\abs{\sum x_k}}.$$ This is standard in
+numerical analysis literature. We can be more precise and bound these more
+exactly but for us this will get us to the right ballpark. What is important is
+that we correctly identify how many operations an input value is part of to
+account for the number of roundings it contributes to.</p>
 <h2>Actually Testing Addli's Outputs</h2>
 <p>I use <code>PyTorch</code> as a reference implementation and compare Addli's forward and
-backward computations against <code>PyTorch</code>. As the above suggests, it isn't enought
-to just check whether the two programs produce the exact output (in fact for two
-independent programs we will most likely not get the exact outputs). So, rather
-we check Addli's computations against <code>PyTorch</code> to be within a certain tolerance
-level. The general worst case tolerance is set to $N \times \epsilon \times
-M$ where $N$ is the maximum number of operations any single input number is a
-part of, $\epsilon$ is the machine epsilon from before since I am assuming my
-input tensors have values of $O(1)$ and $M$ is the magnitude of the calculation
-(which can be thought of as the same calculations but done in absolute values
-giving us an elementwise conditioning).</p>
+backward computations against <code>PyTorch</code>. As the above suggests, it isn't enough
+to just check whether the two programs produce the exact output (in fact for
+two independent programs we will most likely not get the exact outputs). So,
+rather we check Addli's computations against <code>PyTorch</code> to be within a certain
+tolerance level. The general worst case tolerance is set to $N \times \epsilon
+\times M$ where $N$ is the maximum number of operations any single input number
+is a part of, $\epsilon$ is the machine epsilon from before since I am assuming
+my input tensors have values of $O(1)$ and $M = \kappa \times \abs{F(x)}$ is
+the magnitude of the calculation where $F$ is the particular calculation (this
+can be thought of as doing the same calculations but done in absolute values
+giving us an elementwise conditioning). Using $M$ also lets us avoid any
+blowups for really small $\abs{F(x)}$ like in the summation case above. We also
+use machine epsilon $\epsilon$ in the tolerance rather than $\frac{1}{2}
+\mathrm{ULP}$ since technically we are comparing ourselves with something else
+that is also computed which carries with it its own potential error.</p>
 <p>So far we have tests for</p>
 <ul>
-<li>Addition: PASSED</li>
-<li>Subtraction: PASSED</li>
-<li>Elementwise multiplication: PASSED</li>
-<li>Matrix multiplication: PASSED</li>
+<li>Addition</li>
+<li>Subtraction</li>
+<li>Elementwise multiplication</li>
+<li>Matrix multiplication</li>
 </ul>
-<p>and we continue to build in tests for the other operations as well. I will build
-up a testing suite before moving on to implementing more operations.</p>
+<p>and we continue to build in tests for the other operations as well. I will
+build up a testing suite before moving on to implementing more operations.
+Results are recorded in the <a href="https://github.com/swarupdhar/addli.h/tree/main/tests/addli_test_suite">github
+repo</a>.</p>
 <h2>Future</h2>
 <ul>
-<li>Do a more complete an in depth perturbation analysis. There's lots of
+<li>Do a more complete in-depth perturbation analysis. There's lots of
 literature on this already that would be cool to read up on: Wilkinson, Rice,
 Stummel.</li>
 <li>Would be cool to add in <a href="https://en.wikipedia.org/wiki/Kahan_summation_algorithm">Kahan summation
